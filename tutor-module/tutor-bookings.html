@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booking requests</title>
+<link rel="stylesheet" href="css/tutor.css">
+</head>
+<body>
+<div class="shell">
+  <aside id="sidebar"></aside>
+  <main>
+    <div class="between">
+      <div><h1>Booking requests</h1><p class="sub">Accept or reject sessions requested by students.</p></div>
+      <button class="btn ghost sm" id="seed" type="button" title="Creates sample requests so you can try the flow">Add demo requests</button>
+    </div>
+    <div class="tabs" id="tabs" role="tablist">
+      <button class="on" data-f="pending">Pending</button><button data-f="accepted">Accepted</button><button data-f="rejected">Rejected</button><button data-f="all">All</button>
+    </div>
+    <div id="list"></div>
+  </main>
+</div>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let tutor, filter = 'pending';
+
+async function render() {
+  const all = await TutorAPI.listBookings(tutor.id);
+  const shown = filter === 'all' ? all : all.filter((b) => b.status === filter);
+  document.querySelectorAll('#tabs button').forEach((t) => {
+    const n = t.dataset.f === 'all' ? all.length : all.filter((b) => b.status === t.dataset.f).length;
+    t.textContent = `${t.dataset.f[0].toUpperCase() + t.dataset.f.slice(1)} (${n})`;
+    t.classList.toggle('on', t.dataset.f === filter);
+  });
+  $('list').innerHTML = shown.length ? shown.map((b) => `
+    <div class="card booking">
+      <div>
+        <h3>${UI.esc(b.studentName)} <span class="tag ${b.status}">${b.status}</span> <span class="tag mode">${UI.modeLabel(b.mode)}</span></h3>
+        <p><strong>${UI.esc(b.subject)}</strong> · ${UI.fmtDate(b.date)}, ${UI.fmtTime(b.start)} – ${UI.fmtTime(b.end)}</p>
+        <p>${UI.esc(b.studentEmail)}</p>
+        ${b.message ? `<p>“${UI.esc(b.message)}”</p>` : ''}
+      </div>
+      ${b.status === 'pending' ? `<div class="actions"><button class="btn ok" data-id="${b.id}" data-d="accepted">Accept</button><button class="btn bad" data-id="${b.id}" data-d="rejected">Reject</button></div>` : ''}
+    </div>`).join('')
+    : `<div class="empty">No ${filter === 'all' ? '' : filter + ' '}requests.${filter === 'pending' ? ' New student requests will appear here.' : ''}</div>`;
+}
+
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { filter = b.dataset.f; render(); } });
+
+$('list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-id]'); if (!btn) return;
+  if (btn.dataset.d === 'rejected' && !confirm('Reject this booking request?')) return;
+  btn.disabled = true;
+  try {
+    await TutorAPI.respondBooking(btn.dataset.id, btn.dataset.d);
+    UI.toast(btn.dataset.d === 'accepted' ? 'Request accepted.' : 'Request rejected.');
+    await UI.guard('bookings'); await render();
+  } catch (err) { UI.toast(err.message, 'err'); btn.disabled = false; }
+});
+
+$('seed').onclick = async () => { await TutorAPI.seedDemoRequests(tutor); await UI.guard('bookings'); filter = 'pending'; render(); };
+
+(async () => { tutor = await UI.guard('bookings'); if (tutor) render(); })();
+</script>
+</body>
+</html>

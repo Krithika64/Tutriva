@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutor login</title>
+<link rel="stylesheet" href="css/tutor.css">
+</head>
+<body class="auth">
+<div class="card">
+  <div class="brand">Tutor<span>Hub</span></div>
+  <h1>Welcome back</h1>
+  <p class="sub">Log in to manage your sessions and availability.</p>
+  <div class="formerr" id="formErr" role="alert"></div>
+  <form id="form" novalidate>
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+    <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn" id="submit">Log in</button>
+  </form>
+  <p class="alt">New tutor? <a href="tutor-register.html">Create an account</a></p>
+</div>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+(async () => { if (await TutorAPI.currentTutor()) location.href = 'tutor-dashboard.html'; })();
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  let ok = UI.setFieldError($('email'), $('email').value.trim() ? '' : 'Enter your email.');
+  ok = UI.setFieldError($('password'), $('password').value ? '' : 'Enter your password.') && ok;
+  if (!ok) return;
+  $('submit').disabled = true;
+  try {
+    await TutorAPI.login($('email').value, $('password').value);
+    location.href = 'tutor-dashboard.html';
+  } catch (err) {
+    $('formErr').textContent = err.message; $('formErr').classList.add('show');
+    $('submit').disabled = false;
+  }
+});
+</script>
+</body>
+</html>

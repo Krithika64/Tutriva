@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutor availability</title>
+<link rel="stylesheet" href="css/tutor.css">
+</head>
+<body>
+<div class="shell">
+  <aside id="sidebar"></aside>
+  <main>
+    <h1>Availability</h1>
+    <p class="sub">Add the dates and time slots when students can book you.</p>
+
+    <div class="card">
+      <h2>Add a time slot</h2>
+      <form id="form" novalidate>
+        <div class="row">
+          <div class="field"><label for="date">Date</label><input id="date" type="date"></div>
+          <div class="field"><label for="start">From</label><input id="start" type="time" value="16:00"></div>
+          <div class="field"><label for="end">To</label><input id="end" type="time" value="17:00"></div>
+          <div class="field"><label for="repeat">Repeat weekly</label>
+            <select id="repeat"><option value="1">Just once</option><option value="2">2 weeks</option><option value="4">4 weeks</option><option value="8">8 weeks</option><option value="12">12 weeks</option></select></div>
+          <div class="field"><button class="btn" id="add">Add slot</button></div>
+        </div>
+        <span class="hint">Tip: add a long window (e.g. 4:00–8:00 PM) or several 1-hour slots — overlapping slots on the same day are blocked.</span>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="between"><h2>Your slots</h2><button class="btn ghost sm" id="clearPast" type="button">Remove past slots</button></div>
+      <div id="slots"></div>
+    </div>
+  </main>
+</div>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let tutor;
+
+function addDays(iso, n) { const d = new Date(iso + 'T00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+function render() {
+  const today = UI.today();
+  const slots = tutor.availability.filter((s) => s.date >= today);
+  const byDate = slots.reduce((m, s) => ((m[s.date] ||= []).push(s), m), {});
+  const dates = Object.keys(byDate).sort();
+  $('slots').innerHTML = dates.length ? dates.map((d) => `
+    <div class="day"><h3>${UI.fmtDate(d)}</h3><div class="slots">${byDate[d].map((s) =>
+      `<span class="slot">${UI.fmtTime(s.start)} – ${UI.fmtTime(s.end)}<button class="x" data-rm="${s.id}" aria-label="Remove slot ${UI.fmtTime(s.start)} on ${UI.fmtDate(d)}">×</button></span>`).join('')}</div></div>`).join('')
+    : '<div class="empty">No upcoming slots. Add your first one above.</div>';
+}
+
+$('date').min = UI.today(); $('date').value = UI.today();
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const date = $('date').value, start = $('start').value, end = $('end').value, weeks = +$('repeat').value;
+  let ok = UI.setFieldError($('date'), !date ? 'Pick a date.' : date < UI.today() ? 'Date is in the past.' : '');
+  ok = UI.setFieldError($('start'), start ? '' : 'Required.') && ok;
+  ok = UI.setFieldError($('end'), !end ? 'Required.' : start && end <= start ? 'Must be after start.' : '') && ok;
+  if (!ok) return;
+  const batch = Array.from({ length: weeks }, (_, i) => ({ date: addDays(date, i * 7), start, end }));
+  try {
+    tutor = await TutorAPI.addSlots(tutor.id, batch);
+    UI.toast(weeks > 1 ? `${weeks} slots added.` : 'Slot added.'); render();
+  } catch (err) { UI.toast(err.message, 'err'); }
+});
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  tutor = await TutorAPI.removeSlot(tutor.id, b.dataset.rm); render(); UI.toast('Slot removed.');
+});
+$('clearPast').onclick = async () => {
+  const past = tutor.availability.filter((s) => s.date < UI.today());
+  if (!past.length) return UI.toast('No past slots to remove.');
+  for (const s of past) tutor = await TutorAPI.removeSlot(tutor.id, s.id);
+  UI.toast(`${past.length} past slot(s) removed.`); render();
+};
+
+(async () => { tutor = await UI.guard('availability'); if (tutor) render(); })();
+</script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutor profile</title>
+<link rel="stylesheet" href="css/tutor.css">
+</head>
+<body>
+<div class="shell">
+  <aside id="sidebar"></aside>
+  <main>
+    <h1>Profile &amp; fees</h1>
+    <p class="sub" id="sub">What students see when they search for a tutor.</p>
+
+    <form id="form" novalidate>
+      <div class="card">
+        <h2>Basic details</h2>
+        <div class="row">
+          <div class="field"><label for="name">Full name</label><input id="name" required></div>
+          <div class="field"><label for="phone">Phone</label><input id="phone" type="tel" inputmode="numeric"></div>
+          <div class="field"><label for="city">City</label><input id="city"></div>
+        </div>
+        <div class="field"><label for="bio">About you</label><textarea id="bio" maxlength="500" placeholder="Teaching style, experience, what students can expect…"></textarea><span class="hint"><span id="bioCount">0</span>/500</span></div>
+      </div>
+
+      <div class="card">
+        <h2>Subjects</h2>
+        <div class="row">
+          <div class="field"><label for="subName">Subject</label><input id="subName" list="subjectList" placeholder="e.g. Mathematics">
+            <datalist id="subjectList"><option>Mathematics</option><option>Physics</option><option>Chemistry</option><option>Biology</option><option>English</option><option>Computer Science</option><option>Economics</option><option>Accountancy</option><option>History</option></datalist></div>
+          <div class="field"><label for="subLevel">Level</label>
+            <select id="subLevel"><option>Primary (1-5)</option><option>Middle (6-8)</option><option selected>Secondary (9-10)</option><option>Higher secondary (11-12)</option><option>Undergraduate</option><option>Competitive exams</option></select></div>
+          <div class="field"><button type="button" class="btn ghost" id="addSub">Add subject</button></div>
+        </div>
+        <div class="chips" id="subjects"></div>
+        <small class="err" id="subErr"></small>
+      </div>
+
+      <div class="card">
+        <h2>Qualifications</h2>
+        <div class="row">
+          <div class="field"><label for="qDeg">Degree / certification</label><input id="qDeg" placeholder="e.g. M.Sc. Physics"></div>
+          <div class="field"><label for="qInst">Institution</label><input id="qInst"></div>
+          <div class="field" style="flex:0 0 100px"><label for="qYear">Year</label><input id="qYear" type="number" min="1970" max="2100"></div>
+          <div class="field"><button type="button" class="btn ghost" id="addQual">Add</button></div>
+        </div>
+        <ul class="list" id="quals"></ul>
+        <small class="err" id="qualErr"></small>
+      </div>
+
+      <div class="card">
+        <h2>Hourly fee</h2>
+        <div class="field" style="max-width:240px"><label for="fee">Fee per hour (₹)</label><input id="fee" type="number" min="50" max="20000" step="10" inputmode="numeric" placeholder="e.g. 500"></div>
+      </div>
+
+      <div class="card">
+        <h2>Teaching mode</h2>
+        <div class="choices" role="radiogroup" aria-label="Teaching mode">
+          <label class="choice"><input type="radio" name="mode" value="online"><span>Online</span></label>
+          <label class="choice"><input type="radio" name="mode" value="offline"><span>Offline (in person)</span></label>
+          <label class="choice"><input type="radio" name="mode" value="both"><span>Both</span></label>
+        </div>
+        <div class="field" id="locField" style="margin-top:1rem"><label for="location">Area / address for in-person classes</label><input id="location" placeholder="e.g. Indiranagar, Bengaluru — or student's home within 8 km"></div>
+      </div>
+
+      <div class="between"><span class="hint" id="saved"></span><button class="btn" id="save">Save profile</button></div>
+    </form>
+  </main>
+</div>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let tutor, subjects = [], quals = [];
+
+function drawLists() {
+  $('subjects').innerHTML = subjects.map((s, i) => `<span class="chip">${UI.esc(s.name)} · ${UI.esc(s.level)}<button type="button" data-rm-sub="${i}" aria-label="Remove ${UI.esc(s.name)}">×</button></span>`).join('')
+    || '<span class="hint">No subjects yet.</span>';
+  $('quals').innerHTML = quals.map((q, i) => `<li><span><strong>${UI.esc(q.degree)}</strong>, ${UI.esc(q.institution)}${q.year ? ' (' + UI.esc(q.year) + ')' : ''}</span><button type="button" class="x" data-rm-qual="${i}" aria-label="Remove ${UI.esc(q.degree)}">×</button></li>`).join('')
+    || '<li class="hint">No qualifications yet.</li>';
+}
+function syncMode() {
+  const m = document.querySelector('input[name=mode]:checked').value;
+  $('locField').style.display = m === 'online' ? 'none' : '';
+}
+
+$('addSub').onclick = () => {
+  const name = $('subName').value.trim();
+  $('subErr').textContent = '';
+  if (!name) { $('subErr').textContent = 'Enter a subject name.'; return; }
+  if (subjects.some((s) => s.name.toLowerCase() === name.toLowerCase() && s.level === $('subLevel').value)) { $('subErr').textContent = 'That subject and level is already added.'; return; }
+  subjects.push({ name, level: $('subLevel').value }); $('subName').value = ''; drawLists();
+};
+$('addQual').onclick = () => {
+  const degree = $('qDeg').value.trim(), institution = $('qInst').value.trim(), year = $('qYear').value.trim();
+  $('qualErr').textContent = '';
+  if (!degree || !institution) { $('qualErr').textContent = 'Degree and institution are required.'; return; }
+  if (year && (year < 1970 || year > new Date().getFullYear())) { $('qualErr').textContent = 'Enter a valid year.'; return; }
+  quals.push({ degree, institution, year }); ['qDeg', 'qInst', 'qYear'].forEach((k) => ($(k).value = '')); drawLists();
+};
+$('subName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('addSub').click(); } });
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('[data-rm-sub]'), q = e.target.closest('[data-rm-qual]');
+  if (s) { subjects.splice(+s.dataset.rmSub, 1); drawLists(); }
+  if (q) { quals.splice(+q.dataset.rmQual, 1); drawLists(); }
+});
+document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', syncMode));
+$('bio').addEventListener('input', () => ($('bioCount').textContent = $('bio').value.length));
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  const fee = $('fee').value === '' ? null : Number($('fee').value);
+  let ok = UI.setFieldError($('name'), $('name').value.trim().length >= 2 ? '' : 'Enter your name.');
+  ok = UI.setFieldError($('phone'), /^\d{10}$/.test($('phone').value.replace(/[\s-]/g, '')) ? '' : 'Enter a 10-digit phone number.') && ok;
+  ok = UI.setFieldError($('fee'), fee !== null && fee >= 50 && fee <= 20000 ? '' : 'Enter a fee between ₹50 and ₹20,000.') && ok;
+  ok = UI.setFieldError($('location'), mode !== 'online' && !$('location').value.trim() ? 'Add your area for in-person classes.' : '') && ok;
+  if (!subjects.length) { $('subErr').textContent = 'Add at least one subject.'; ok = false; }
+  if (!ok) { UI.toast('Please fix the highlighted fields.', 'err'); return; }
+
+  $('save').disabled = true;
+  try {
+    tutor = await TutorAPI.updateProfile(tutor.id, {
+      name: $('name').value.trim(), phone: $('phone').value.replace(/[\s-]/g, ''), city: $('city').value.trim(), bio: $('bio').value.trim(),
+      subjects, qualifications: quals, hourlyFee: fee, mode, location: mode === 'online' ? '' : $('location').value.trim(),
+    });
+    $('saved').textContent = 'Saved at ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    UI.toast('Profile saved.'); await UI.guard('profile');
+  } catch (err) { UI.toast(err.message, 'err'); }
+  $('save').disabled = false;
+});
+
+(async () => {
+  tutor = await UI.guard('profile'); if (!tutor) return;
+  if (new URLSearchParams(location.search).get('welcome')) $('sub').textContent = 'Welcome! Complete your profile so students can find and book you.';
+  $('name').value = tutor.name; $('phone').value = tutor.phone; $('city').value = tutor.city; $('bio').value = tutor.bio;
+  $('bioCount').textContent = tutor.bio.length; $('fee').value = tutor.hourlyFee ?? ''; $('location').value = tutor.location;
+  document.querySelector(`input[name=mode][value=${tutor.mode}]`).checked = true;
+  subjects = [...tutor.subjects]; quals = [...tutor.qualifications];
+  drawLists(); syncMode();
+})();
+</script>
+</body>
+</html>

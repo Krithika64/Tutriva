@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutor dashboard</title>
+<link rel="stylesheet" href="css/tutor.css">
+</head>
+<body>
+<div class="shell">
+  <aside id="sidebar"></aside>
+  <main>
+    <h1 id="hello">Dashboard</h1>
+    <p class="sub">Your teaching at a glance.</p>
+
+    <div class="grid stats" id="stats"></div>
+
+    <div class="card" id="completeness"></div>
+
+    <div class="grid two">
+      <div class="card">
+        <div class="between"><h2>Pending requests</h2><a href="tutor-bookings.html">View all</a></div>
+        <div id="pending"></div>
+      </div>
+      <div class="card">
+        <div class="between"><h2>Upcoming sessions</h2><a href="tutor-availability.html">Manage availability</a></div>
+        <div id="upcoming"></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let tutor;
+
+async function render() {
+  const [pending, accepted] = await Promise.all([TutorAPI.listBookings(tutor.id, 'pending'), TutorAPI.listBookings(tutor.id, 'accepted')]);
+  const today = UI.today();
+  const upcoming = accepted.filter((b) => b.date >= today);
+  const slots = tutor.availability.filter((s) => s.date >= today);
+
+  $('hello').textContent = `Hello, ${tutor.name.split(' ')[0]}`;
+  $('stats').innerHTML = [
+    [pending.length, 'Pending requests'], [upcoming.length, 'Upcoming sessions'],
+    [slots.length, 'Open slots'], [tutor.hourlyFee ? '₹' + tutor.hourlyFee : '—', 'Hourly fee'],
+  ].map(([n, l]) => `<div class="stat"><b>${UI.esc(n)}</b><span>${l}</span></div>`).join('');
+
+  const checks = [
+    ['Add at least one subject', tutor.subjects.length > 0],
+    ['Add a qualification', tutor.qualifications.length > 0],
+    ['Set your hourly fee', !!tutor.hourlyFee],
+    ['Write a short bio', tutor.bio.trim().length > 0],
+    ['Add availability', slots.length > 0],
+  ];
+  const done = checks.filter((c) => c[1]).length;
+  $('completeness').innerHTML = done === checks.length ? '' : `
+    <div class="between"><h2>Complete your profile (${done}/${checks.length})</h2><a class="btn sm" href="tutor-profile.html">Edit profile</a></div>
+    <div class="progress"><i style="width:${done / checks.length * 100}%"></i></div>
+    <ul class="list">${checks.filter((c) => !c[1]).map((c) => `<li>${c[0]}</li>`).join('')}</ul>`;
+
+  $('pending').innerHTML = pending.length ? `<ul class="list">${pending.slice(0, 4).map((b) => `
+    <li><div><strong>${UI.esc(b.studentName)}</strong><br><small class="hint">${UI.esc(b.subject)} · ${UI.fmtDate(b.date)}, ${UI.fmtTime(b.start)}</small></div>
+    <div class="actions"><button class="btn ok sm" data-id="${b.id}" data-d="accepted">Accept</button><button class="btn bad sm" data-id="${b.id}" data-d="rejected">Reject</button></div></li>`).join('')}</ul>`
+    : '<div class="empty">No pending requests.</div>';
+
+  $('upcoming').innerHTML = upcoming.length ? `<ul class="list">${upcoming.slice(0, 5).map((b) => `
+    <li><div><strong>${UI.esc(b.studentName)}</strong><br><small class="hint">${UI.esc(b.subject)} · ${UI.modeLabel(b.mode)}</small></div>
+    <small>${UI.fmtDate(b.date)}<br>${UI.fmtTime(b.start)}–${UI.fmtTime(b.end)}</small></li>`).join('')}</ul>`
+    : '<div class="empty">No upcoming sessions yet.</div>';
+}
+
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-id]'); if (!btn) return;
+  btn.disabled = true;
+  try { await TutorAPI.respondBooking(btn.dataset.id, btn.dataset.d); UI.toast(btn.dataset.d === 'accepted' ? 'Request accepted.' : 'Request rejected.'); await UI.guard('dashboard'); await render(); }
+  catch (err) { UI.toast(err.message, 'err'); btn.disabled = false; }
+});
+
+(async () => { tutor = await UI.guard('dashboard'); if (tutor) render(); })();
+</script>
+</body>
+</html>

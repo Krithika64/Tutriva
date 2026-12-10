@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutor registration</title>
+<link rel="stylesheet" href="css/tutor.css">
+</head>
+<body class="auth">
+<div class="card">
+  <div class="brand">Tutor<span>Hub</span></div>
+  <h1>Become a tutor</h1>
+  <p class="sub">Create your account, then complete your teaching profile.</p>
+  <div class="formerr" id="formErr" role="alert"></div>
+  <form id="form" novalidate>
+    <div class="field"><label for="name">Full name</label><input id="name" autocomplete="name" required></div>
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+    <div class="row">
+      <div class="field"><label for="phone">Phone</label><input id="phone" type="tel" inputmode="numeric" placeholder="10-digit number" required></div>
+      <div class="field"><label for="city">City</label><input id="city" required></div>
+    </div>
+    <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" required><span class="hint">At least 8 characters, with a letter and a number.</span></div>
+    <div class="field"><label for="confirm">Confirm password</label><input id="confirm" type="password" autocomplete="new-password" required></div>
+    <button class="btn" id="submit">Create account</button>
+  </form>
+  <p class="alt">Already registered? <a href="tutor-login.html">Log in</a></p>
+</div>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+(async () => { if (await TutorAPI.currentTutor()) location.href = 'tutor-dashboard.html'; })();
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const v = Object.fromEntries(['name', 'email', 'phone', 'city', 'password', 'confirm'].map((k) => [k, $(k).value]));
+  let ok = true;
+  ok = UI.setFieldError($('name'), v.name.trim().length < 2 ? 'Enter your full name.' : '') && ok;
+  ok = UI.setFieldError($('email'), /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim()) ? '' : 'Enter a valid email.') && ok;
+  ok = UI.setFieldError($('phone'), /^\d{10}$/.test(v.phone.replace(/[\s-]/g, '')) ? '' : 'Enter a 10-digit phone number.') && ok;
+  ok = UI.setFieldError($('city'), v.city.trim() ? '' : 'Enter your city.') && ok;
+  ok = UI.setFieldError($('password'), v.password.length >= 8 && /[A-Za-z]/.test(v.password) && /\d/.test(v.password) ? '' : 'Use 8+ characters with a letter and a number.') && ok;
+  ok = UI.setFieldError($('confirm'), v.confirm === v.password ? '' : 'Passwords do not match.') && ok;
+  if (!ok) return;
+
+  $('submit').disabled = true;
+  try {
+    await TutorAPI.register({ ...v, phone: v.phone.replace(/[\s-]/g, '') });
+    location.href = 'tutor-profile.html?welcome=1';
+  } catch (err) {
+    $('formErr').textContent = err.message; $('formErr').classList.add('show');
+    $('submit').disabled = false;
+  }
+});
+</script>
+</body>
+</html>
