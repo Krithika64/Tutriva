@@ -1,3 +1,4 @@
+
 # TUTRIVA – Find. Connect. Learn.
 
 A tutor-booking web app (college mini-project): students find tutors (online/offline, one-on-one or small group), book, pay (demo) and track history; tutors manage requests, teaching history and earnings; an admin manages the platform.
@@ -97,3 +98,5 @@ git push
 * Commission 10% (admin-configurable) recorded once per completed + paid booking; per student for groups.
 * Featured packages 7/15/30 days = ₹99/179/299 (admin-editable); expire automatically by `end_at`.
 * Group classes: only if the tutor enabled them; student must choose them; seats = pending+approved requests; never exceeds capacity.
+
+
