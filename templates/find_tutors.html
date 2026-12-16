@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% block title %}Find Tutors – TUTRIVA{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+<div class="container-fluid px-lg-4 py-4" style="max-width:1500px">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div><h2 class="mb-0">Find a tutor</h2><div class="text-muted" id="resultCount">Loading…</div></div>
+    <select id="sort" class="form-select w-auto"><option value="">Recommended</option><option value="fee_low">Fee: low to high</option><option value="fee_high">Fee: high to low</option><option value="experience">Most experienced</option></select>
+  </div>
+
+  <form id="filters" class="filters">
+    <div class="row g-2">
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Subject</label><input class="form-control" name="subject" list="subjectList"><datalist id="subjectList"></datalist></div>
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Qualification</label><input class="form-control" name="qualification" placeholder="e.g. M.Sc."></div>
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Min. experience</label><select class="form-select" name="min_experience"><option value="">Any</option><option value="1">1+ years</option><option value="3">3+ years</option><option value="5">5+ years</option><option value="10">10+ years</option></select></div>
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Fee range (₹)</label><div class="input-group"><input class="form-control" type="number" min="0" name="min_fee" placeholder="Min"><input class="form-control" type="number" min="0" name="max_fee" placeholder="Max"></div></div>
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Available day</label><select class="form-select" name="day"><option value="">Any</option></select></div>
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Starting after</label><input class="form-control" type="time" name="time_from"></div>
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Mode</label><select class="form-select" name="mode"><option value="">Online or offline</option><option value="online">Online</option><option value="offline">Offline</option></select></div>
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Learning style</label><select class="form-select" name="session_type"><option value="">Any</option><option value="individual">One-on-one</option><option value="group">Small group</option></select></div>
+      <div class="col-md-6 col-xl-4"><label class="form-label">Area / city</label>
+        <div class="input-group"><input class="form-control" name="area" placeholder="e.g. Koramangala"><button class="btn btn-outline-brand" type="button" id="nearMe" title="Use my location"><i class="bi bi-crosshair"></i> Near me</button></div></div>
+      <div class="col-6 col-md-3 col-xl-2"><label class="form-label">Within (km)</label><select class="form-select" id="radius"><option>2</option><option>5</option><option selected>10</option><option>25</option></select><div class="small text-muted">used by "Near me"</div></div>
+      <div class="col-6 col-md-3 col-xl-4 d-flex align-items-end gap-2"><button class="btn btn-brand flex-fill"><i class="bi bi-search"></i> Search</button><button class="btn btn-light" type="button" id="reset">Reset</button></div>
+    </div>
+  </form>
+
+  <div class="row g-4">
+    <div class="col-xl-7"><div class="row g-3" id="results"></div></div>
+    <div class="col-xl-5"><div id="map"></div>
+      <div class="small text-muted mt-2"><i class="bi bi-shield-check"></i> Pins show public teaching areas only, never home addresses.</div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const f = document.getElementById('filters');
+f.day.innerHTML += DAYS_FULL.map((d, i) => `<option value="${i}">${d}</option>`).join('');
+const map = L.map('map').setView([12.9716, 77.5946], 11);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+let layer = L.layerGroup().addTo(map), me = null, nearby = null;
+
+new URLSearchParams(location.search).forEach((v, k) => { if (f[k]) f[k].value = v; });
+
+function params() {
+  const p = new URLSearchParams();
+  new FormData(f).forEach((v, k) => v && p.set(k, v));
+  if (sort.value) p.set('sort', sort.value);
+  if (nearby) { p.set('lat', nearby.lat); p.set('lng', nearby.lng); p.set('radius_km', radius.value); }
+  return p;
+}
+async function search() {
+  results.innerHTML = '<div class="col-12 empty">Searching…</div>';
+  try {
+    const { tutors } = await api('/api/tutors?' + params());
+    resultCount.textContent = `${tutors.length} tutor${tutors.length === 1 ? '' : 's'} found`;
+    results.innerHTML = tutors.length ? tutors.map(t => `<div class="col-md-6">${tutorCard(t)}</div>`).join('')
+      : '<div class="col-12 empty"><i class="bi bi-search"></i>No tutors match these filters. Try widening your search.</div>';
+    drawMap(tutors);
+  } catch (e) { results.innerHTML = `<div class="col-12 empty">${esc(e.message)}</div>`; }
+}
+function drawMap(tutors) {
+  layer.clearLayers(); const pts = [];
+  tutors.forEach(t => t.locations.forEach(l => {
+    const ll = [+l.latitude, +l.longitude]; pts.push(ll);
+    L.marker(ll).addTo(layer).bindPopup(`<strong>${esc(t.full_name)}</strong><br>${esc(t.subjects.map(s => s.subject_name).filter((v, i, a) => a.indexOf(v) === i).join(', '))}<br>
+      <i class="bi bi-geo-alt"></i> ${esc(l.area)}${l.label ? ' – ' + esc(l.label) : ''}<br>Travels up to ${l.travel_radius_km} km<br><a href="/tutors/${t.id}">View profile</a>`);
+  }));
+  if (nearby) { L.circle([nearby.lat, nearby.lng], { radius: radius.value * 1000, color: '#4338ca', fillOpacity: .06 }).addTo(layer);
+    L.circleMarker([nearby.lat, nearby.lng], { radius: 8, color: '#0d9488', fillOpacity: 1 }).addTo(layer).bindPopup('You are here'); pts.push([nearby.lat, nearby.lng]); }
+  if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
+}
+f.addEventListener('submit', e => { e.preventDefault(); search(); });
+sort.addEventListener('change', search);
+reset.addEventListener('click', () => { f.reset(); nearby = null; search(); });
+nearMe.addEventListener('click', () => {
+  if (!navigator.geolocation) return toast('Your browser does not support location.', 'error');
+  nearMe.disabled = true;
+  navigator.geolocation.getCurrentPosition(p => { nearby = { lat: p.coords.latitude, lng: p.coords.longitude }; nearMe.disabled = false; f.area.value = ''; search(); },
+    () => { nearMe.disabled = false; toast('Could not get your location. Type an area instead.', 'error'); });
+});
+radius.addEventListener('change', () => nearby && search());
+api('/api/meta').then(m => subjectList.innerHTML = m.subjects.map(s => `<option value="${esc(s)}">`).join('')).catch(() => { });
+search();
+</script>
+{% endblock %}
